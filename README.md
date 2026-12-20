@@ -6,7 +6,8 @@ Zero-dependency local LLM API JSONL log analyzer — error rates, P50/P95/P99 la
 
 ```bash
 npx @farryq/llmlog --demo
-npx @farryq/llmlog api.jsonl --max-error-rate 2 --max-p95-ms 2500
+npx @farryq/llmlog api.jsonl --model claude --only-errors
+npx @farryq/llmlog api.jsonl --max-error-rate 2 --max-p95-ms 2500 --max-cost-usd 1.5
 npx @farryq/llmlog api.jsonl --html --out llmlog.html
 ```
 

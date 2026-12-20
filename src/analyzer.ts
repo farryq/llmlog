@@ -105,7 +105,16 @@ export function createDemoJsonl(): string {
   return rows.map((r) => JSON.stringify(r)).join("\n");
 }
 
-export function analyzeJsonl(content: string, source = "logs.jsonl"): LogReport {
+export interface AnalyzeOptions {
+  modelFilter?: string;
+  onlyErrors?: boolean;
+}
+
+export function analyzeJsonl(
+  content: string,
+  source = "logs.jsonl",
+  options: AnalyzeOptions = {}
+): LogReport {
   const lines = content.split(/\r?\n/).filter((l) => l.trim().length > 0);
   let malformedLines = 0;
 
@@ -145,8 +154,14 @@ export function analyzeJsonl(content: string, source = "logs.jsonl"): LogReport 
     }
 
     const model = typeof entry.model === "string" && entry.model.trim() ? entry.model.trim() : "unknown";
+    if (options.modelFilter && !model.toLowerCase().includes(options.modelFilter.toLowerCase())) {
+      continue;
+    }
     const status = typeof entry.status === "number" ? entry.status : typeof entry.status_code === "number" ? entry.status_code : 200;
     const isError = status >= 400 || entry.error !== undefined;
+    if (options.onlyErrors && !isError) {
+      continue;
+    }
     const latency =
       typeof entry.latency_ms === "number"
         ? entry.latency_ms

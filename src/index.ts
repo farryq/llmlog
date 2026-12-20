@@ -4,6 +4,7 @@ export {
   formatText,
   formatMarkdown,
   formatHtml,
+  type AnalyzeOptions,
   type RawLogEntry,
   type ModelStats,
   type LogReport,

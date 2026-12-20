@@ -1,6 +1,6 @@
 {
   "name": "@farryq/llmlog",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency local LLM API JSONL log analyzer — error rate, P50/P95/P99 latency, prompt-cache hit %, model cost breakdown, dark HTML dashboard & CI SLO gates.",
   "type": "module",
   "license": "MIT",

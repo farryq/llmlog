@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { analyzeJsonl, createDemoJsonl, formatHtml, formatMarkdown, formatText } from "./analyzer.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 function printHelp(): void {
   console.log(`llmlog v${VERSION} — Local LLM API JSONL log analyzer & SLO gate
@@ -16,8 +16,11 @@ Options:
   --markdown              Shortcut for --format markdown
   --html                  Shortcut for --format html
   --out <file>            Write output to file
+  --model <substr>        Filter entries matching model substring
+  --only-errors           Include only failed requests (status >= 400 or error)
   --max-error-rate <pct>  Exit 1 if error rate % exceeds threshold
   --max-p95-ms <ms>       Exit 1 if P95 latency exceeds threshold
+  --max-cost-usd <usd>    Exit 1 if estimated total cost exceeds threshold
   -h, --help              Show help
   -v, --version           Show version
 `);
@@ -28,8 +31,11 @@ function main(): void {
   let format: "text" | "json" | "markdown" | "html" = "text";
   let outFile: string | undefined;
   let demo = false;
+  let modelFilter: string | undefined;
+  let onlyErrors = false;
   let maxErrRate: number | undefined;
   let maxP95: number | undefined;
+  let maxCostUsd: number | undefined;
   const positional: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
@@ -54,6 +60,14 @@ function main(): void {
       format = "html";
       continue;
     }
+    if (a === "--only-errors") {
+      onlyErrors = true;
+      continue;
+    }
+    if (a === "--model") {
+      modelFilter = args[++i];
+      continue;
+    }
     if (a === "--out") {
       outFile = args[++i];
       continue;
@@ -70,6 +84,14 @@ function main(): void {
       maxP95 = Number(args[++i]);
       if (!Number.isFinite(maxP95)) {
         console.error("Error: --max-p95-ms must be a number.");
+        process.exit(2);
+      }
+      continue;
+    }
+    if (a === "--max-cost-usd") {
+      maxCostUsd = Number(args[++i]);
+      if (!Number.isFinite(maxCostUsd)) {
+        console.error("Error: --max-cost-usd must be a number.");
         process.exit(2);
       }
       continue;
@@ -109,7 +131,7 @@ function main(): void {
     }
   }
 
-  const report = analyzeJsonl(content, source);
+  const report = analyzeJsonl(content, source, { modelFilter, onlyErrors });
   let output = "";
   if (format === "json") output = JSON.stringify(report, null, 2);
   else if (format === "markdown") output = formatMarkdown(report);
@@ -121,7 +143,8 @@ function main(): void {
 
   if (
     (maxErrRate !== undefined && report.summary.errorRatePct > maxErrRate) ||
-    (maxP95 !== undefined && report.summary.p95Ms > maxP95)
+    (maxP95 !== undefined && report.summary.p95Ms > maxP95) ||
+    (maxCostUsd !== undefined && report.summary.totalCostUsd > maxCostUsd)
   ) {
     process.exit(1);
   }
