@@ -1,0 +1,72 @@
+name: "llmlog — LLM API Log Analyzer & SLO Gate"
+description: "Analyze LLM API JSONL logs for error rates, P50/P95/P99 latency, cache hit %, and estimated USD cost."
+author: "farryq"
+branding:
+  icon: "activity"
+  color: "blue"
+
+inputs:
+  file:
+    description: "Path to LLM API JSONL log file"
+    required: true
+  max-error-rate:
+    description: "Maximum allowed error rate percent (e.g. 5)"
+    required: false
+    default: ""
+  max-p95-ms:
+    description: "Maximum allowed P95 latency in milliseconds"
+    required: false
+    default: ""
+  html-file:
+    description: "Optional output path for dark HTML dashboard"
+    required: false
+    default: ""
+  markdown-summary:
+    description: "Append Markdown report to GITHUB_STEP_SUMMARY (true/false)"
+    required: false
+    default: "true"
+
+outputs:
+  error-rate-pct:
+    description: "Observed error rate percentage"
+    value: ${{ steps.run.outputs.error_rate_pct }}
+  p95-ms:
+    description: "Observed P95 latency in milliseconds"
+    value: ${{ steps.run.outputs.p95_ms }}
+  total-cost-usd:
+    description: "Estimated total cost in USD"
+    value: ${{ steps.run.outputs.total_cost_usd }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run llmlog
+      id: run
+      shell: bash
+      run: |
+        set +e
+        ARGS=("${{ inputs.file }}")
+        if [ -n "${{ inputs.max-error-rate }}" ]; then
+          ARGS+=(--max-error-rate "${{ inputs.max-error-rate }}")
+        fi
+        if [ -n "${{ inputs.max-p95-ms }}" ]; then
+          ARGS+=(--max-p95-ms "${{ inputs.max-p95-ms }}")
+        fi
+
+        JSON_OUT=$(npx -y @farryq/llmlog "${ARGS[@]}" --format json)
+        EXIT_CODE=$?
+        ERR=$(echo "$JSON_OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.summary.errorRatePct);")
+        P95=$(echo "$JSON_OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.summary.p95Ms);")
+        COST=$(echo "$JSON_OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.summary.totalCostUsd);")
+        echo "error_rate_pct=$ERR" >> "$GITHUB_OUTPUT"
+        echo "p95_ms=$P95" >> "$GITHUB_OUTPUT"
+        echo "total_cost_usd=$COST" >> "$GITHUB_OUTPUT"
+
+        if [ "${{ inputs.markdown-summary }}" = "true" ]; then
+          npx -y @farryq/llmlog "${{ inputs.file }}" --format markdown >> "$GITHUB_STEP_SUMMARY" || true
+        fi
+        if [ -n "${{ inputs.html-file }}" ]; then
+          npx -y @farryq/llmlog "${{ inputs.file }}" --html --out "${{ inputs.html-file }}" || true
+        fi
+
+        exit $EXIT_CODE
